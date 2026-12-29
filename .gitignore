@@ -16,3 +16,6 @@ fp-info-cache
 
 # Blender backups
 *.blend[0-9]
+
+# Files made by scripts/fab.sh
+/fab/

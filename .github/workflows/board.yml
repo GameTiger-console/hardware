@@ -1,0 +1,84 @@
+name: Check and build the board
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  board:
+    runs-on: ubuntu-24.04
+    container:
+      # The same KiCad as on the computer of the designer. The full image has the 3D models.
+      image: kicad/kicad:10.0.9-full
+      options: --user root
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the board and make the files for its manufacture
+        run: scripts/fab.sh fab
+      - name: Reports of the checks
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: GameTiger-checks
+          path: fab/checks
+          if-no-files-found: ignore
+      # The files for manufacture are kept only when every check passed.
+      - name: Gerber files, BOM and positions for JLCPCB
+        uses: actions/upload-artifact@v7
+        with:
+          name: GameTiger-jlcpcb
+          path: |
+            fab/GameTiger-gerbers.zip
+            fab/jlc/bom.csv
+            fab/jlc/positions.csv
+          if-no-files-found: error
+      - name: 3D models, STEP and GLB
+        uses: actions/upload-artifact@v7
+        with:
+          name: GameTiger-3d
+          path: fab/3d
+          if-no-files-found: error
+      - name: Schematic and board as PDF
+        uses: actions/upload-artifact@v7
+        with:
+          name: GameTiger-docs
+          path: fab/docs
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: board
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: GameTiger-*
+          path: fab
+      - name: Attach the files to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir release
+          cp fab/GameTiger-jlcpcb/GameTiger-gerbers.zip "release/GameTiger-$TAG-gerbers.zip"
+          cp fab/GameTiger-jlcpcb/jlc/bom.csv "release/GameTiger-$TAG-bom.csv"
+          cp fab/GameTiger-jlcpcb/jlc/positions.csv "release/GameTiger-$TAG-positions.csv"
+          cp fab/GameTiger-3d/GameTiger.step "release/GameTiger-$TAG.step"
+          cp fab/GameTiger-3d/GameTiger.glb "release/GameTiger-$TAG.glb"
+          cp fab/GameTiger-docs/GameTiger-schematic.pdf "release/GameTiger-$TAG-schematic.pdf"
+          cp fab/GameTiger-docs/GameTiger-board.pdf "release/GameTiger-$TAG-board.pdf"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "GameTiger $TAG board" --generate-notes --verify-tag
+          gh release upload "$TAG" release/* --clobber
