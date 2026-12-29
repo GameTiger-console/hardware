@@ -1,4 +1,4 @@
 (sym_lib_table
   (version 7)
-  (lib (name "GameTiger-eagle-import")(type "KiCad")(uri "${KIPRJMOD}/GameTiger-eagle-import.kicad_sym")(options "")(descr ""))
+  (lib (name "GameTiger")(type "KiCad")(uri "${KIPRJMOD}/GameTiger.kicad_sym")(options "")(descr "Parts of GameTiger"))
 )
